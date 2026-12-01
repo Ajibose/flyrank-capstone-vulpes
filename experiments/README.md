@@ -32,8 +32,19 @@ Based on the docs from google, the docs says that image below the size of 384pix
 **Results:**
 | File | Dimensions | Docs predict | Actual image tokens |
 |---|---|---|---|
-| (fill in after running) | | | |
+| fox.jpg | 204×204 | 258 (both sides ≤384) | 1,089 |
+| food.jpg | 6000×4000 | 1,548 (6 tiles) | 1,080 |
+| fox2.jpg | 4000×6000 | 1,548 (6 tiles) | 1,080 |
+| blurry_animal.jpg | 4480×6720 | 1,548 (6 tiles) | 1,080 |
+| wolf.jpg | 3905×2587 | 1,548 (6 tiles) | 1,107 |
+| dog_reddish.jpg | 5292×3308 | 1,548 (6 tiles) | 1,092 |
 
-**Verdict:** (fill in after running: did the prediction hold?)
+Token counts were the same in 2 runs which shows that image token counting is deterministic
 
-**Decision:** (fill in later: what this means for cost tracking)
+**Verdict:** The prrediction failed. food.jpg (6000×4000, about 576× the pixels of fox.jpg) only cost 1,080 tokens which is slightly less than the 204×204 fox (1,089). Cost does not grow with image size
+
+**Finding:** Every image cost between 1,080 and 1,107 image tokens, regardless of dimensions (204×204 up to 6000×4000) and the counts were identical across 2 runs. The docs' tile rule (258 per tile) does not apply to gemini-3.5-flash-lite. it under-predicts small images and over-predicts large ones.
+
+**Open question:** The exact formula is not documented for this model. But i got one hypothesis that fits all 6 measurements: a ~33×33 patch grid reshaped to the image's aspect ratio.
+
+**Decision:** For cost tracking, typically, one should budget ~1,100 input tokens per image. Image size doesn't affect token cost on this model, so I don't need to resize images to save tokens.
