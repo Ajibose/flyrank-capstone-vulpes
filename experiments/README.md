@@ -48,3 +48,40 @@ Token counts were the same in 2 runs which shows that image token counting is de
 **Open question:** The exact formula is not documented for this model. But i got one hypothesis that fits all 6 measurements: a ~33×33 patch grid reshaped to the image's aspect ratio.
 
 **Decision:** For cost tracking, typically, one should budget ~1,100 input tokens per image. Image size doesn't affect token cost on this model, so I don't need to resize images to save tokens.
+
+## 02 - Vision model response as JSON
+**observation**: I noticed that even though, in the prompt that i gave the model, i specified that the model should return json and i even gave it a structure of what it is to return, it indeed returned a text that contains json as the resposne by wrapping it in triple ackticks probably because the way it is trained to always return code in backticks, it also did the same for the response it generated even though the structure i gave it does not contain such. it did that for all 3 runs accross each images(total 18 runs)
+
+Another thing i observed is that the attributes is sometimes a string with each attribute seperated by comma and at times a list of strings
+
+I also observed that subject and category is not consistent for each image across their runs. For example, for the wolf image, it sometimes put Wildlife Photography as the category and for another run, it used just Wildlife. While for the fox image, it used Red fox at the subject for 2 of the runs and just Fox for the remaining run
+
+I also observed that their is no consistency in the format it gives for the confidence,at times it is percentage and other times it is a decimal value between 0 and 1
+
+**my approach to resolve it**: I will write an utility function that checks for the existence of that then strips it away if it exist which i believe should resolve the backticks wrapping issue
+
+For the attributes issue, i believe the issue lies in the prompt i gave it because attribute was specified as string in the structure
+
+For the category problem,i could provide it with a list to choose from and if not in that list, it should choose others  while for subject, i  could also do the same. Though, the best would be to just create an embedding of the subjects then find the similarity between them
+
+**Result**:
+
+
+| | 02 (basic prompt) | 02b (careful prompt) |
+|---|---|---|
+| Parsed as JSON (after `remove_wrappers`) | 0 / 18 | 18 / 18 |
+| Responses still wrapped in code fences | 18 / 18 | <from grep> / 18 |
+| Missing or extra fields | — | 0 / 18 |
+| Used only the allowed category words | — | 18 / 18 |
+| Distinct `category` values | 11+ | 2 (`animal`, `food`) |
+| Images whose `subject` changed between runs | <count from 02> / 6 | 1 / 6 |
+| `attributes` returned as a list | some | <from the file> / 18 |
+| `confidence` returned as a number | <from 02> | 18 / 18 |
+
+**Verdict:** Giving it a careful prompt containing rules that it must follow fixed most format and vocabulary problems on this sample: every response was parsed and categories went from 11+ spellings to 2 exact values. But 18 calls on 6 clear images shows the prompt *usually* works, not that it *always* will. A batch job making hundreds of calls to the model can hit failures this sample would miss.
+
+**Still open:**
+1. **Subject specificity drifts:** food.jpg was "pizza" in 2 runs and "mini pizza" in the last
+2. **Confidence carries no genuine information:** The blurry, misty image scored 0.95 having the same confidence score as the sharp wolf and dog photos. All the 18 confidence score were between 0.95 - 0.99. A "flag if confidence < threshold" rule would never flag anything, which breaks Probe 1 (at least one low-confidence image must be flagged).
+
+**Decision:** I belive that enforcing rules in Prompts along is not enough for a production-grade system and i will be looking at that in my next experiment
