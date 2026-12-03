@@ -118,7 +118,7 @@ AGENTS.md        Rules for AI coding tools working in this repo
 You need Python 3.12, [uv](https://docs.astral.sh/uv/), and a free Gemini API key from Google AI Studio (no credit card).
 
 ```bash
-git clone https://github.com/<your-username>/flyrank-capstone-vulpes.git
+git clone https://github.com/Ajibose/flyrank-capstone-vulpes.git
 cd flyrank-capstone-vulpes
 uv sync
 cp .env.example .env        # then add your GEMINI_API_KEY
