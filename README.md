@@ -1,4 +1,4 @@
-# Vulpes 🦊
+# Vulpes
 
 **AI image matching that knows a fox from a wolf.**
 
