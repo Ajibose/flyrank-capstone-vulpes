@@ -104,3 +104,21 @@ the intended rules (literal_error, too_short, less_than_equal, extra_forbidden,m
 | Confidence range | 0.95–0.99 | 0.95–0.99 |
 
 **Verdict:**: Compared to the careful prompt i used before, the response i got were consitent over the runs. But that still did not solve the confidence score issue
+
+### 03b - Fixing Confidence score
+To fix the  confidence score issue (the situation where the model gives a generic score as its confidence of the image subject), i created another field in the response schema, `subject_visibility`, which can only have three values,`["clear", "partial", "poor"]`
+
+**Flag rule:** flag an image if subject_visibility is poor
+**Prediction:** i expect the blurry_animal.png to be flagged as partial
+**Result**
+
+The blurry_image still gets clear as the subject_visibility which shows one of these two. Either
+1. `The model is overly positive about itself`
+2. `The image is still considered clear to the model which i will test further by giving it a truly unclear image`
+
+I noted that adding subject_visibility field increased the confidence score of the model across the runs
+
+**Incident during 03b:**
+While testing 03b, I ran into an error saying the model is currently experiencing high demands (503 UNAVAILABLE) which shows that i should never trust that just because the code is green from my end, a response will come through. so there should be a exponential retry-backoff while building 
+
+**Retry with a really blurry image** After giving the model really blurry image, `night_animal.jpg`, it gave the subject_visibilty as partial which shows that `2` holds
