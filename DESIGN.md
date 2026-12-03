@@ -9,6 +9,8 @@ Vulpes do this differently by understanding what's in each image, matches by mea
 ## 2. Non-goal
 Vulpes is not designed for large scale. It targets only a small corpus size of about 50 images and compares every candidate directly. Scaling to millions of images is out of scope.
 
+Vulpes guarantees that a suggested image shows the post's main subject. It doesn't not judge whether the image's setting, number of subjects, colour, or whether the tone fits the post (e.g. one wolf for a post about wolf packs, a studio fox for a post about urban foxes). Those finer judgements are left to similarity ranking (closer captions score higher) and to human review. 
+
 ## 3. How it works (layer sketch)
 **Part A**
 when images comes in, it follows this flow
@@ -31,6 +33,7 @@ Every image is tagged by the vision model into one validated object, an `ImageDa
 | Field | Type / rule | Why (evidence) |
 |---|---|---|
 | `subject` | text: lowercase, singular common name, as specific as the model is sure of | Compared by the guard. Free-text subjects drifted between runs ("Red Fox"/"Fox", "pizza"/"mini pizza") (exp 02, 02b) |
+| `subject_group` | text: lowercase, singular, the general name of the subject (e.g. "fox" for "red fox", "dog" for "shiba inu", "pizza" for "mini pizza") | Lets the guard accept a general/specific pair (fox ↔ red fox) while still rejecting different species with the same group (red fox ↔ arctic fox). From the adversarial review (R1–R4) |
 | `category` | one of `animal`, `food`, `landscape`, `vehicle`, `other` | Free text gave 11+ spellings for 2 real categories (exp 02); an enum makes drift impossible (exp 03) |
 | `attributes` | list of 3–6 short strings | The prompt-only version returned sometimes a string, sometimes a list (exp 02) |
 | `caption` | one sentence, less than or equal 20 words (in the description only) | Embedded for matching. Length isn't enforced by the schema: Gemini ignores string `maxLength`, so validation would reject replies the model was never told to avoid |
@@ -43,36 +46,43 @@ Extra fields are rejected (`extra="forbid"`).
 
 **Validation:** every reply goes through `ImageData model_validate_json`. An invalid reply is never stored. It is retried or flagged
 
-**Low-confidence flag:** an image is flagged for review when `subject_visibility` is not `clear`. This rule was revised after seeing the 03b results (originally `poor` only), so it will be re-checked against the eval set in later(module 5).
+**Low-confidence flag:** an image is flagged when `subject_visibility` is not `clear`. Flagged images are **not rejected**: they can still be suggested, but only as "needs review", for a human to approve. A deliberately cropped but obvious subject counts as `clear` (the description says so). Visibility is about whether the subject can be identified, not whether it is complete. The rule was revised after experiment 03b, so it will be re-checked in Module 5.
 
 ## 5. Matching and the mismatch guard
 
 ### Ranking
-- Each image is represented by its **caption**, embedded with `gemini-embedding-001` (768 dims, `SEMANTIC_SIMILARITY`). Each post is embedded the same way.
-- For a post, every tagged image is scored by cosine similarity and sorted, highest first. With about50 images, every image is compared directly.
-- Evidence: captions ranked the correct image first for 4/4 answerable posts, including one with no shared keyword ("Vulpes vulpes") (exp 04b).
+Each image is represented by its caption, embedded with `gemini-embedding-001` (768 dims, `SEMANTIC_SIMILARITY`). Posts are embedded the same way. For a post, every tagged image is scored by cosine similarity and sorted, highest first. With ~50
+images, every image is compared directly. Evidence: captions ranked the correct image first for 4/4 answerable posts, including one with no shared keyword (exp 04b).
 
 ### Post subject
-When a post is created, a background job sends its text to the model with a small schema (`PostSubject`: `subject`, `category`), validated exactly like image tags. The `subject` field uses **the same description and rules** as `ImageData.subject` (lowercase, singular, common name), so post and image subjects come out in the same style. Example: "Vulpes vulpes is moving into our cities…" → `red fox` / `animal`.
-Chosen over author-entered subjects because Vulpes exists to remove manual work, and the model maps alternative names to common ones.
+When a post is created, a background job extracts `subject`, `subject_group` and `category` with the model, using `PostSubject` schema whose field descriptions are identical to `ImageData`'s, so posts and images use the same wording. Example:
+"Vulpes vulpes is moving into our cities…" → `red fox` / `fox` / `animal`. Chosen over author-entered subjects because Vulpes exists to remove manual work, and the model maps scientific names to common ones.
 
 ### Guard rules
-The guard checks the **top 5** ranked candidates in order and returns the first that passes **every** rule. All failed rules are reported, not just the first.
+The guard checks **every candidate with similarity ≥ threshold**, in rank order.
 
-| Rule | Rejects | Reason text | Evidence |
-|---|---|---|---|
-| Similarity ≥ threshold | weak matches; posts with no suitable image | "Similarity 0.74 is below the threshold 0.77" | No-match post scored 0.740 vs ≥0.801 for correct matches (04b) |
-| Same category | e.g. a food photo on an animal post | "Category mismatch: expected animal, detected food" | Category is an enum, so this is an exact comparison (03) |
-| Same subject | the wrong animal in the same category | "Subject mismatch: expected red fox, detected gray wolf" | Similarity can't separate them: fox 0.801 vs dog 0.798 (04b); arctic fox 0.909 vs Vulpes vulpes 0.926 (04a) |
-| Image not flagged | images whose tags may be wrong | "Image tags uncertain (visibility: partial), needs review" | Night photo `partial` 3/3 (03b) |
+| Rule | Rejects | Reason text |
+|---|---|---|
+| Similarity ≥ threshold | weak matches; posts with no suitable image | "Similarity 0.74 is below the threshold 0.77" |
+| Same category | e.g. a food photo on an animal post | "Category mismatch: expected animal, detected food" |
+| Subject match (below) | a different animal, or a different species in the same group | "Subject mismatch: expected red fox, detected gray wolf" |
 
-DECIDE: how subjects are compared (exact match after lowercasing? something looser for "pizza" vs "mini pizza"?).
+**Subject match:** the subjects match if they are equal, **or** if their `subject_group`s are equal **and** at least one side is general (its `subject` equals its `subject_group`).
+- fox ↔ red fox: same group, one side general -> Pass
+- dog ↔ shiba inu: same group, one side general -> Pass
+- red fox ↔ arctic fox: same group, both specific and different -> Fail
+- red fox ↔ gray wolf: different groups -> Fail
 
-**Outcome:** the first passing candidate is suggested, with its score and the rules it passed. If none of the top 5 pass: **"no confident match"**, with the reasons from the best-scoring candidate.
+Evidence: similarity alone can't separate these (fox 0.801 vs dog 0.798 in exp 04b; arctic fox 0.909 vs Vulpes vulpes 0.926 in exp 04a).
 
-**Forced candidate (Probe 3):** a specific image can be checked against a post. The same rules apply, and the reasons are returned.
+### Outcomes
+- **Match:** the first candidate (in rank order) that passes every rule, and isn't flagged.
+- **Needs review:** the first passing candidate is flagged (visibility not `clear`). It is suggested, but a human must approve it.
+- **No confident match:** no candidate passes. The reasons come from the best-scoring candidates, or "post subject unknown" if extraction failed.
 
-**Threshold:** ~0.77 is a placeholder from 5 posts. The real value is set from the eval set in Module 5.
+**Forced candidate (Probe 3):** a specific image can be checked against a post with the same rules. For the wolf on a fox post, both are `animal`, so it is the **subject** rule that rejects it: "Subject mismatch: expected red fox, detected gray wolf".
+
+**Threshold:** ~0.77 is a placeholder from 5 posts. The real value is set from the eval set later in Module 5.
 
 ## 6. Data model (PostgreSQL + pgvector)
 

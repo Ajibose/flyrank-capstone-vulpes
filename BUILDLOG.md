@@ -27,3 +27,15 @@ Verified: <how I checked: test, docs, running it>
 ---
 
 ## Entries
+## 2026-12-03 · Adversarial review of DESIGN.md (the guard)
+Asked:    Asked Claude Code to find false rejects and false accepts for the guard (Section 5). No edits, no fixes.
+Got:      10 false rejects (R1–R10) and 16 false accepts (A1–A16).
+Wrong:    Some cases were labelled "measured" although post-subject extraction has never been run; it corrected this itself. Several cases are hypothetical (R6, R10, A11–A14, A16).
+Changed:  
+1. Two-level subjects (subject + subject_group) and a new subject-match rule -> fixes R1–R4, still rejects arctic fox.
+2. Flagged images become "needs review" instead of rejected → R5, R6, A16.
+3. Guard checks all candidates above the threshold, not only the top 5 → R9.
+4. Non-goal: subject-level correctness only → covers R8, A8–A13.
+5. Probe 3 note: the rejection comes from the subject rule.
+6. R7, R10, A14, A15 → open questions / eval cases.
+Verified: Walked each case through the rules by hand, and checked the measured numbers against the 04a/04b results>

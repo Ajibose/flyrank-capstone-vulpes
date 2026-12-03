@@ -1,7 +1,7 @@
 # Evidence
 
-Each box is ticked only when real output is pasted below it.
-Re-run everything before submission. Last verified: not yet
+Each box is ticked only when real output is pasted below it
+Last verified: not yet
 
 ## AI processing
 ### [ ] Vision model produces structured output validated against a schema; invalid responses are never trusted
