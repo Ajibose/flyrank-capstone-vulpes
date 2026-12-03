@@ -85,3 +85,22 @@ For the category problem,i could provide it with a list to choose from and if no
 2. **Confidence carries no genuine information:** The blurry, misty image scored 0.95 having the same confidence score as the sharp wolf and dog photos. All the 18 confidence score were between 0.95 - 0.99. A "flag if confidence < threshold" rule would never flag anything, which breaks Probe 1 (at least one low-confidence image must be flagged).
 
 **Decision:** I belive that enforcing rules in Prompts along is not enough for a production-grade system and i will be looking at that in my next experiment
+
+## 03 - Stuctured Response from model(Schema enforced)
+**Observation**: After passing a schema config to the model, it does not wrap the json in triple backticks again
+
+**What changed from 02:** The rules were moved from the prompt into a Pydantic schema which were then sent to the model  API via. The prompt became one short instruction which reduces the input token andResponses are validated with `.model_validate_json` and there was no need to use the utility function that removes the text sorrounding the json 
+
+**Offline check:** Before any API call to the model, 5 bad cases were caught, each by
+the intended rules (literal_error, too_short, less_than_equal, extra_forbidden,missing). The extra-field test first passed with json_invalid because my test string was broken JSON, printing the error type exposed it.
+
+**Results:** (18 calls; raw in `results/03_schema_json.jsonl`)
+
+| | 02b (careful prompt) | 03 (schema) |
+|---|---|---|
+| Valid against the schema | 18/18 (after stripping) | 18/18 (no stripping) |
+| Code fences in raw responses | 18/18 | 0/18 |
+| Images whose subject changed between runs | 1/6 | 0/6 |
+| Confidence range | 0.95–0.99 | 0.95–0.99 |
+
+**Verdict:**: Compared to the careful prompt i used before, the response i got were consitent over the runs. But that still did not solve the confidence score issue
