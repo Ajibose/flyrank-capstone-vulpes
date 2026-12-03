@@ -150,3 +150,14 @@ TEXTS = [
 0.778 pizza
 
 Canis lupus also score higher than gray wolf, with Canis lupus scoring 0.848 while gray wolf scoring 0.831
+
+## Test images
+| File | Pexels photo | Photographer |
+|---|---|---|
+| fox.jpg | source not recorded | — |
+| fox2.jpg | https://www.pexels.com/photo/17093663/ | Abdullah Dawud |
+| wolf.jpg | https://www.pexels.com/photo/36169697/ | Jack Borno |
+| dog_reddish.jpg | https://www.pexels.com/photo/10670324/ | Mátyás Varga |
+| blurry_animal.jpg | https://www.pexels.com/photo/20709047/ | Julius Photography |
+| food.jpg | https://www.pexels.com/photo/9993754/ | Diamond Multimedia Films |
+| night_animal.jpg | https://www.pexels.com/photo/37140669/ | Gin |
