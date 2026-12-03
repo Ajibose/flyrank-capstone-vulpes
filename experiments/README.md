@@ -122,3 +122,31 @@ I noted that adding subject_visibility field increased the confidence score of t
 While testing 03b, I ran into an error saying the model is currently experiencing high demands (503 UNAVAILABLE) which shows that i should never trust that just because the code is green from my end, a response will come through. so there should be a exponential retry-backoff while building 
 
 **Retry with a really blurry image** After giving the model really blurry image, `night_animal.jpg`, it gave the subject_visibilty as partial which shows that `2` holds
+
+
+## 04 - Computing the similarity score between the the text vectors
+I used `red fox` as the anchor to measure against every other text. The text measured are
+```
+TEXTS = [
+    "red fox", "Vulpes vulpes", "fox", "arctic fox",
+    "gray wolf", "Canis lupus", "shiba inu", "dog",
+    "deer", "pizza", "penguin",
+]
+```
+
+**Prediction**: I expect the cosine similarity between red fox and "Vulpes vulpes to be the highest. i also expect Canis lupus and gray wolf to have the same score
+
+**Result**: Suprisingly, red fox embedding is closer to fox than Vulpes vulpes. fox is ranked fox while Vulpes vulpes ranks second which i guess might be due to the fact that they share wordings and the fact that fox is the general name
+
+**Ranking**
+0.926 Vulpes vulpes
+0.909 arctic fox
+0.848 Canis lupus
+0.845 dog
+0.844 shiba inu
+0.835 deer
+0.831 gray wolf
+0.806 penguin
+0.778 pizza
+
+Canis lupus also score higher than gray wolf, with Canis lupus scoring 0.848 while gray wolf scoring 0.831
