@@ -75,9 +75,9 @@ For the category problem,i could provide it with a list to choose from and if no
 | Missing or extra fields | — | 0 / 18 |
 | Used only the allowed category words | — | 18 / 18 |
 | Distinct `category` values | 11+ | 2 (`animal`, `food`) |
-| Images whose `subject` changed between runs | <count from 02> / 6 | 1 / 6 |
-| `attributes` returned as a list | some | <from the file> / 18 |
-| `confidence` returned as a number | <from 02> | 18 / 18 |
+| Images whose `subject` changed between runs | 4 / 6 | 1 / 6 |
+| `attributes` returned as a list | some | 18 / 18 |
+| `confidence` returned as a number | 12/18 | 18 / 18 |
 
 **Verdict:** Giving it a careful prompt containing rules that it must follow fixed most format and vocabulary problems on this sample: every response was parsed and categories went from 11+ spellings to 2 exact values. But 18 calls on 6 clear images shows the prompt *usually* works, not that it *always* will. A batch job making hundreds of calls to the model can hit failures this sample would miss.
 
