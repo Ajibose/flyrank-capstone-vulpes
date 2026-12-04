@@ -5,7 +5,7 @@
 Vulpes is a backend that understands what is in an image library, matches each article to the right image by *meaning*, and, when no image is good enough, **refuses with a reason instead of guessing**.
 
 > Built as my capstone for the FlyRank Backend AI Engineering internship.
-> **Status:** experiments and design complete; backend in progress. See the [Roadmap](#roadmap).
+> **Status:** experiments and design complete; backend next. See the [Roadmap](#roadmap).
 
 ---
 
