@@ -39,3 +39,14 @@ Changed:
 5. Probe 3 note: the rejection comes from the subject rule.
 6. R7, R10, A14, A15 → open questions / eval cases.
 Verified: Walked each case through the rules by hand, and checked the measured numbers against the 04a/04b results>
+
+## 2026-12-22 . app skeleton, settings and health endpoint
+Asked:  Claude code to generarte the  app/ package layout, a pydantic-settings config, a FastAPI app with GET /health and test that the API key never shows up when settings are outputted
+
+Got:    the /app folders, config.py with LRU cached function to get the settings object, the /health endpoint,and two tests: one that checks if a fake key (FAKE_KEY) is in str() and repr() output and another that checks missing key
+
+Wrong:  Nothing in the generated code itself was wrong. But running `uv run pytest` from the repo root also picked up one of my experiment files that ended with `_test.py` which makes it run a real LLM call on every test run
+
+Changed:    added `testpaths=["tests"]` to `pyproject.toml` so pytest only only looks in the tests/ directory
+
+Verified:   Ran `pytest -s experiments/00_smoke_test.py` and the model's reply printed during collection, confirming a real call. Then ran pytest with .env temporarily moved away: both test passed with no API call with test time going from 7.29s to 0.11s
