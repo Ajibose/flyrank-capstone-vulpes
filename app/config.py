@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr
     vision_model: str
     embedding_model: str
+    # SecretStr because these URLs can embed a password (user:pass@host).
+    database_url: SecretStr
+    redis_url: SecretStr
 
 
 @lru_cache

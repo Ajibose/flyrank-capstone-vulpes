@@ -24,6 +24,7 @@ This is a learning project. Correctness and explainability beat speed
 - Only touch the files named in the task. One function or file per change
 - Never add a dependency without asking
 - Never write output into EVIDENCE.md. It must be real command output I paste
+- Never choose versions of Docker images or dependencies yourself. Use the versions I give in the task. If none are given, stop and ask me before picking one.
 
 ## How I work (learning mode)
 - I write these myself: the tag schema, cosine similarity, the mismatch

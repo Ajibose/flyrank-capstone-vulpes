@@ -50,3 +50,14 @@ Wrong:  Nothing in the generated code itself was wrong. But running `uv run pyte
 Changed:    added `testpaths=["tests"]` to `pyproject.toml` so pytest only only looks in the tests/ directory
 
 Verified:   Ran `pytest -s experiments/00_smoke_test.py` and the model's reply printed during collection, confirming a real call. Then ran pytest with .env temporarily moved away: both test passed with no API call with test time going from 7.29s to 0.11s
+
+## 2026-12-22 . Step 2.2: Docker Compose for Postgres and Redis
+Asked:  Claude Code to add a compose.yaml with Postgres (pgvector) and Redis only, ports bound to 127.0.0.1, healthchecks, no passwords in the compose file, plus the new .env.example keys and database_url / redis_url in config.py
+
+Got:    compose.yaml with pgvector/pgvector:pg17 and redis:8, named volumes, healthchecks, appendonly for Redis, and required variables that stop compose with a clear message if they are missing. config.py stores database_url and redis_url as SecretStr so the database password doesn't show up in logs. Tests now use one set of fake values (VALID_FIELDS), and there is a new test that the database password is hidden. 5 tests pass
+
+Wrong:  It picked Postgres 17 and Redis 8 by itself, and added restart: unless-stopped without being asked. Its reason for 17 over 18 was the data path change in Postgres 18, which is just a one-line change, so it seem to be a convenience choice for it, not a project need. It also couldn't run the done-when checks because it is not allowed to read .env
+
+Changed:    Kept Postgres 17 and restart: unless-stopped. Also added a rule to AGENTS.md: don't choose versions of images or dependencies, use the ones I give or ask me. Added the five new keys to my .env myself and checked .env.example for duplicates
+
+Verified:   docker compose ps showed <...>. CREATE EXTENSION vector <...>. redis-cli ping returned <...>. uv run pytest: 5 passed
