@@ -12,6 +12,8 @@ This is a learning project. Correctness and explainability beat speed
   NEVER use the old `google.generativeai` package.
 - Model names come from environment variables, never hard-coded
 - PostgreSQL + pgvector (Docker), API on port 3000
+- Database code is sync SQLAlchemy 2.1: Session, never AsyncSession
+- API endpoints that use the database, Gemini, or any other sync library are plain def, never async def (FastAPI runs def endpoints in a thread pool)
 
 ## Commands
 - Add a dependency: `uv add <pkg>` (you should ask me first)
