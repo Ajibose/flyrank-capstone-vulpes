@@ -85,24 +85,73 @@ Evidence: similarity alone can't separate these (fox 0.801 vs dog 0.798 in exp 0
 **Threshold:** ~0.77 is a placeholder from 5 posts. The real value is set from the eval set later in Module 5.
 
 ## 6. Data model (PostgreSQL + pgvector)
-
-Every table has `workspace_id` for tenant isolation. Schema changes are applied as migrations.
+All ids are UUIDs, so every foreign key column (image_id, batch_id, ...) is a UUID too.
+Every table that owns data have `workspace_id` for tenant isolation while child tables get it through their parent Schema changes are applied as migrations.
 
 | Table | Key columns | Constraints / indexes | Why |
 |---|---|---|---|
 | `workspaces` | id, name | | Tenant isolation |
-| `images` | id, workspace_id, file_path, sha256, source_url, photographer | unique (workspace_id, sha256) | The same file can't be registered twice |
-| `image_tags` | id, image_id, subject, category, attributes (text[]), caption, subject_visibility, confidence, flagged, model, prompt_version, raw_response (jsonb) | unique (image_id, model, prompt_version); partial index where flagged = true | Re-running tagging can't duplicate or re-bill; fast lookup of flagged images for review |
-| `posts` | id, workspace_id, slug, title, body, subject, category | unique (workspace_id, slug) | Subject and category extracted by the model, used by the guard |
+| `images` | id, workspace_id, file_path, sha256, source_url, photographer, tagging_status(enum(pending, processed, failed)), batch_id (optional, FK to batches), last_error | unique (workspace_id, sha256) | The same file can't be registered twice in the same workspace |
+| `image_tags` | id, image_id, subject, subject_group, category, attributes (text[]), caption, subject_visibility, confidence, flagged, model, prompt_version, raw_response (jsonb) | unique (image_id, model, prompt_version); partial index where flagged = true | Re-running tagging can't duplicate or re-bill; fast lookup of flagged images for review |
+| `posts` | id, workspace_id, slug, title, body, subject, category, status(enum(pending, processed, failed)) | unique (workspace_id, slug) | Subject and category extracted by the model, used by the guard |
 | `image_embeddings` | image_id, model, embedding vector(768), source_text_hash | unique (image_id, model) | No duplicate vectors; re-embed only if the text changed |
 | `post_embeddings` | post_id, model, embedding vector(768), source_text_hash | unique (post_id, model) | Same, for posts |
 | `suggestions` | id, post_id, image_id, rank, similarity, decision, reasons (jsonb), guard_version | index (post_id) | What the guard decided, and why |
 | `reviews` | id, suggestion_id, action (approve/reject), note, created_at | unique (suggestion_id) | Human decisions; one per suggestion |
-| `ai_calls` | id, workspace_id, operation (tag_image / extract_subject / embed), model, input_tokens, output_tokens, cost_usd, status, created_at | index (workspace_id, created_at) | A cost entry for every AI call (Probe 6); fast "spend today" for the budget guard |
-| `jobs`* | id, type, payload, status, attempts, run_after, last_error, idempotency_key | unique (idempotency_key); index on queued jobs | *Only if the job queue lives in Postgres (see Section 8) |
+| `ai_calls` | id, workspace_id, operation (enum(tag_image, extract_subject, embed)), image_id (optional, FK to images), model, input_tokens, output_tokens, cost_usd, status, created_at | index (workspace_id, created_at) | A cost entry for every AI call (Probe 6); fast "spend today" for the budget guard |
+| `batches` | id, workspace_id, created_at | | One tagging request; progress is counted from images.tagging_status, not stored |
+
+Note: `post_id` (optional, FK to posts) is added to `ai_calls` in the migration that creates `posts`. Each call fills `image_id` or `post_id`, whichever it was for.
 
 No vector index: with ~50 images, every image is compared directly (see Non-goal).
-![alt text](image.png)
+```mermaid
+erDiagram
+    WORKSPACES ||--o{ IMAGES : owns
+    WORKSPACES ||--o{ POSTS : owns
+    WORKSPACES ||--o{ AI_CALLS : "pays for"
+    WORKSPACES ||--o{ BATCHES : runs
+    BATCHES |o--o{ IMAGES : contains
+    IMAGES ||--o{ IMAGE_TAGS : "tagged as"
+    IMAGES ||--o{ IMAGE_EMBEDDINGS : "embedded as"
+    IMAGES ||--o{ SUGGESTIONS : "appears in"
+    IMAGES |o--o{ AI_CALLS : "logged in"
+    POSTS ||--o{ POST_EMBEDDINGS : "embedded as"
+    POSTS ||--o{ SUGGESTIONS : gets
+    SUGGESTIONS ||--o| REVIEWS : "reviewed by"
+
+    IMAGES {
+        uuid id PK
+        uuid batch_id FK "optional"
+        text sha256 "unique per workspace"
+    }
+    POSTS {
+        uuid id PK
+        text subject "extracted by model"
+    }
+    BATCHES {
+        uuid id PK
+    }
+    AI_CALLS {
+        uuid image_id FK "optional"
+    }
+    IMAGE_TAGS {
+        uuid image_id FK
+        text subject
+        text subject_group
+        text subject_visibility
+        bool flagged
+    }
+    SUGGESTIONS {
+        uuid post_id FK
+        uuid image_id FK
+        float similarity
+        jsonb reasons
+    }
+    REVIEWS {
+        uuid suggestion_id FK
+        text action
+    }
+```
 
 ## 7. API surface (FastAPI)
 All requests are scoped to a workspace (`X-Workspace-Id` header). Slow AI work runs in the background, so those endpoints return `202 Accepted`.
@@ -130,9 +179,9 @@ Images are registered by the seed step, not uploaded through the API. An upload 
 ### Job queue
 Celery workers with Redis as the broker.
 - The API saves to Postgres first, then queues the task after the commit.
-- Images and posts carry a `status` (pending / processed / failed). A periodic sweeper task re-queues rows stuck in `pending`, covering a crash between save and queue. Tasks are idempotent (unique constraints), so re-queueing is safe.
+- Images and posts carry a `tagging_status` and `status` (pending / processed / failed) respectively. A periodic sweeper task re-queues rows stuck in `pending`, covering a crash between save and queue. Tasks are idempotent (unique constraints), so re-queueing is safe.
 - Redis persistence is enabled (appendonly); `acks_late=True` so a crashed task is redone.
-- Progress and failures are read from Postgres (`status` counts), not from Celery, so `GET /batches/{id}` and alerts don't depend on Redis.
+- Progress and failures are read from Postgres (`tagging_status` counts), not from Celery, so `GET /batches/{id}` and alerts don't depend on Redis.
 
 ### Retries
 | Failure | Kind | Action |
